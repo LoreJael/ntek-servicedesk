@@ -93,4 +93,74 @@ describe('Adjuntos', () => {
 
     expect(error).not.toBeNull();
   });
-})
+
+    it('el bucket rechaza un tipo de archivo no permitido', async () => {
+    const { error } = await sesionCliente.storage
+      .from('adjuntos')
+      .upload(rutaNueva(ticket.id, 'txt'), new Blob(['texto plano'], { type: 'text/plain' }), { contentType: 'text/plain' });
+
+    expect(error).not.toBeNull();
+  });
+
+    it('el bucket rechaza un archivo de más de 5 MB', async () => {
+    const archivoGrande = new Blob([new Uint8Array(6 * 1024 * 1024)], { type: 'application/pdf' });
+
+    const { error } = await sesionCliente.storage
+      .from('adjuntos')
+      .upload(rutaNueva(ticket.id, 'pdf'), archivoGrande, { contentType: 'application/pdf' });
+
+    expect(error).not.toBeNull();
+  });
+
+    it('no se puede registrar un segundo PDF en el mismo ticket', async () => {
+    const { data: ticketPdf } = await sesionCliente
+      .from('tickets')
+      .insert(datosTicketValido(cliente.id))
+      .select()
+      .single();
+
+    const fichaPdf = {
+      ticket_id: ticketPdf.id,
+      uploaded_by: cliente.id,
+      path: rutaNueva(ticketPdf.id, 'pdf'),
+      mime_type: 'application/pdf',
+      size_bytes: 1000
+    };
+
+    const { error: errorPrimero } = await sesionCliente.from('attachments').insert(fichaPdf);
+    expect(errorPrimero).toBeNull();
+
+    const { error: errorSegundo } = await sesionCliente
+      .from('attachments')
+      .insert({ ...fichaPdf, path: rutaNueva(ticketPdf.id, 'pdf') });
+
+    expect(errorSegundo).not.toBeNull();
+  });
+
+    it('un cliente no puede registrar adjuntos en un ticket cerrado', async () => {
+    const { data: ticketCerrado } = await sesionCliente
+      .from('tickets')
+      .insert(datosTicketValido(cliente.id))
+      .select()
+      .single();
+
+    const { error: errorCierre } = await sesionAdmin
+      .from('tickets')
+      .update({ status: 'cerrado' })
+      .eq('id', ticketCerrado.id);
+
+    expect(errorCierre).toBeNull();
+
+    const { error } = await sesionCliente
+      .from('attachments')
+      .insert({
+        ticket_id: ticketCerrado.id,
+        uploaded_by: cliente.id,
+        path: rutaNueva(ticketCerrado.id, 'md'),
+        mime_type: 'text/markdown',
+        size_bytes: 100
+      });
+
+    expect(error).not.toBeNull();
+  });
+});
