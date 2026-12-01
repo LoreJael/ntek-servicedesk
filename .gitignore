@@ -4,3 +4,4 @@ node_modules
 .vscode/
 respaldos/
 supabase/snippets/
+coverage

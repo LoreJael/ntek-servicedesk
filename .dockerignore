@@ -10,3 +10,5 @@ README.md
 package.json
 package-lock.json
 tests
+coverage
+vitest.config.js
