@@ -51,10 +51,5 @@ describe('Paginación', () => {
     expect(obtenerPagina(lista, 1)).toHaveLength(10);
     expect(obtenerPagina(lista, 2)).toEqual([11, 12, 13, 14, 15]);
   });
-
-  it('test que falla a propósito para comprobar Render', () => {
-    expect(obtenerPagina([1, 2, 3], 1)).toHaveLength(99);
-  });
-  
 });
 
