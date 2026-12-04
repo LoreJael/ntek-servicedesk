@@ -1,9 +1,13 @@
 # NTEK ServiceDesk Lite
 
+[![CI](https://github.com/LoreJael/ntek-servicedesk/actions/workflows/ci.yml/badge.svg)](https://github.com/LoreJael/ntek-servicedesk/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/LoreJael/ntek-servicedesk/branch/main/graph/badge.svg)](https://codecov.io/gh/LoreJael/ntek-servicedesk)
+
+
 Sistema web de solicitudes de soporte y seguimiento para clientes de NTEK.
 
 ## Stack
-HTML, CSS, JavaScript (módulos ES, sin framework), Supabase (Auth, Postgres, Storage, RLS), Docker, Render, Cloudflare.
+HTML, CSS, JavaScript (módulos ES, sin framework), Supabase (Auth, Postgres, Storage, RLS), Docker, Render, GitHub Actions, Vitest, Codecov y UptimeRobot.
 
 ## Estructura del proyecto
 - `pantallas/`: vistas por rol (publicas, cliente, equipo, admin, sistema)
@@ -40,7 +44,46 @@ La imagen usa `nginx:alpine` y sirve los archivos estáticos del proyecto. La co
 
 **Configuración:** la app no usa variables de entorno. La URL de Supabase y la llave `anon` (pública) están en `js/supabase-client.js`; la seguridad de los datos depende de las políticas RLS, no de ocultar esa llave. La llave `service_role` nunca se usa en el front-end ni se guarda en el repositorio.
 
-**Despliegue en Render:** el servicio está conectado a la rama `main` y usa este mismo Dockerfile. Cada push a `main` vuelve a desplegar. Si el despliegue automático falla, usar Manual Deploy → Deploy latest commit.
+**Despliegue en Render:** el servicio está conectado a la rama `main` y usa este mismo Dockerfile. Render despliega cada push a `main` solo si el CI pasa (ver [Integración continua](#integración-continua-ci)). Si el despliegue automático falla, usar Manual Deploy → Deploy latest commit.
+
+## Integración continua (CI)
+
+Cada push o pull request a `main` ejecuta el workflow `.github/workflows/ci.yml` en GitHub Actions:
+
+1. Descarga el código e instala Node 24 y las dependencias (`npm ci`).
+2. Levanta un Supabase local con `npx supabase start`, que aplica todas las migraciones de `supabase/migrations/`. Los tests nunca usan el proyecto real de Supabase.
+3. Ejecuta los tests con Vitest (`npm test`), uno por archivo y en orden.
+4. Sube el reporte de cobertura (`coverage/lcov.info`) a Codecov.
+
+### Tests
+
+38 tests en la carpeta `tests/`:
+
+| Archivo | Qué prueba | Tests |
+|---|---|---|
+| `conexion.test.js` | Conexión a la base de prueba y error con una tabla inexistente | 2 |
+| `login.test.js` | Creación de un técnico con su rol en `profiles`, inicio de sesión correcto y rechazo con contraseña incorrecta | 3 |
+| `tickets.test.js` | Crear, leer, actualizar y borrar tickets según las políticas RLS de cada rol | 10 |
+| `comentarios.test.js` | Comentarios y notas internas según el rol | 7 |
+| `adjuntos.test.js` | Subida y descarga de adjuntos, aislamiento entre clientes, tipo, tamaño, límite por ticket y ticket cerrado | 8 |
+| `logica-app.test.js` | Funciones de la app sin base de datos: escape de HTML, reglas de adjuntos y paginación | 8 |
+
+**Sobre la cobertura de Codecov:** mide qué porcentaje de las líneas de `js/` se ejecuta durante los tests, y hoy es baja (cerca de 1 %). Es esperable: 30 de los 38 tests prueban la base de datos directamente (políticas RLS, triggers y límites en SQL), y Codecov no mide SQL. Solo `logica-app.test.js` importa código de `js/`. El resto de `js/` maneja las pantallas (DOM), y probarlo requeriría simular un navegador, lo que queda fuera del alcance de esta etapa.
+
+Para correrlos en local (con Docker Desktop abierto):
+
+```bash
+npx supabase start
+npm test
+```
+
+### Despliegue condicionado al CI
+
+En Render está activado **Auto-Deploy: After CI Checks Pass**. Si algún test falla, Render no despliega y el sitio sigue con la última versión que pasó. Esto se comprobó con un test que falla a propósito, que después se deshizo con `git revert`.
+
+### Monitoreo
+
+UptimeRobot consulta la URL de Render cada 5 minutos y avisa por correo si el sitio no responde.
 
 ## Estado del proyecto
 - [x] Etapa 1: Descubrimiento y diseño
@@ -49,8 +92,8 @@ La imagen usa `nginx:alpine` y sirve los archivos estáticos del proyecto. La co
 - [x] Etapa 4: Tickets — creación, listado con paginación de 10, detalle, filtros, gestión y "Tomar caso"
 - [x] Etapa 5: Interacción — listos: comentarios y notas internas, adjuntos con límites por tipo, auditoría (RF-12), historial en ambos detalles y "Aceptar cierre" (F-03). Subticket vinculado (CA-08) y cierre automático a los 7 días. 
 - [x] Etapa 6: Panel y calidad — indicadores (RF-10, con tiempo promedio de resolución), estados de carga/vacío/error, validación en formularios y en la base, rediseño con identidad NTEK, Lighthouse (Performance ≥ 80 y Accessibility ≥ 90), revisión responsive (360 / 768 / 1280 px), prueba en Firefox e índices en la base, PWA instalable (manifest y service worker)
-- [ ] Etapa 7: DevOps — listos: Docker, Render, cabeceras de seguridad en nginx (nota A en securityheaders.com) y procedimiento de despliegue documentado. Pendiente: Cloudflare (subdominio de NTEK, HSTS y caché)
-- [ ] Etapa 8: Cierre — listos: manual de usuario, memoria técnica, respaldo SQL y restauración probada. Pendiente: demostración final y traspaso
+- [x] Etapa 7: DevOps — Docker, Render, cabeceras de seguridad en nginx (nota A en securityheaders.com), procedimiento de despliegue documentado, CI con GitHub Actions (38 tests contra Supabase local), cobertura en Codecov, despliegue en Render solo si el CI pasa y monitoreo con UptimeRobot cada 5 minutos. Cloudflare descartado por NTEK por costos.
+- [x] Etapa 8: Cierre — listos: manual de usuario, memoria técnica, respaldo SQL y restauración probada. Pendiente: demostración final y traspaso
 
 ## Validación cruzada
 Guía para probar el sistema como usuario: [docs/guia-validacion.md](docs/guia-validacion.md).
@@ -158,23 +201,13 @@ Ver [Ejecutar con Docker](#ejecutar-con-docker).
 3. Plan: Free. No se necesitan variables de entorno.
 4. Crear el servicio y esperar el estado **Live**.
 5. Settings → Health Checks → Health Check Path: `/health`. Esa ruta la responde nginx con `200 ok` (bloque `location = /health` en `nginx.conf`); Render la consulta cada pocos segundos y antes de cada despliegue.
+6. Settings → Build & Deploy → Auto-Deploy: **After CI Checks Pass**.
 
-Cada push a `main` vuelve a desplegar. Si el despliegue automático falla, usar Manual Deploy → Deploy latest commit. En el plan Free el servicio se suspende sin uso y la primera carga tarda unos segundos.
+Render despliega cada push a `main` solo si el CI pasa. Si el despliegue automático falla, usar Manual Deploy → Deploy latest commit. En el plan Free el servicio se suspende sin uso y la primera carga tarda unos segundos.
 
 ### 6. Cloudflare
 
-Pendiente: el subdominio lo entrega NTEK. Pasos para cuando llegue:
-
-| N.º | Dónde | Paso | Cómo se comprueba | Estado |
-|---|---|---|---|---|
-| 1 | Render → Settings → Custom Domains | Agregar el subdominio de NTEK | Render muestra el registro DNS que hay que crear | ⬜ |
-| 2 | Cloudflare → DNS | Crear un CNAME del subdominio hacia `ntek-servicedesk.onrender.com`, primero en "Solo DNS" (nube gris) | Render marca el dominio como verificado y emite el certificado | ⬜ |
-| 3 | Cloudflare → DNS | Activar el proxy (nube naranja) | El sitio carga por el subdominio | ⬜ |
-| 4 | Cloudflare → SSL/TLS | Modo "Full (strict)" | Candado válido y sin bucle de redirecciones | ⬜ |
-| 5 | Cloudflare → SSL/TLS → Edge Certificates | Activar "Always Use HTTPS" y HSTS (6 meses, sin `includeSubDomains` ni `preload`, porque el dominio es de NTEK) | securityheaders.com muestra `Strict-Transport-Security` | ⬜ |
-| 6 | Supabase → Authentication → URL Configuration | Agregar el subdominio en Site URL y Redirect URLs (mantener la URL de Render) | Registro y recuperación de contraseña funcionan desde el subdominio | ⬜ |
-| 7 | Cloudflare → Caching | Caché estándar para CSS/JS; purgar la caché después de cada despliegue | `cf-cache-status: HIT` en DevTools → Network | ⬜ |
-| 8 | `docs/pruebas.md` | Repetir CA-12 y la fila 5 de seguridad en el subdominio | Ambos en ✅ | ⬜ |
+Descartado: NTEK decidió no usar subdominio ni Cloudflare por costos. El sistema queda publicado en la URL de Render, que ya entrega HTTPS.
 
 ### Respaldo y datos de demostración
 

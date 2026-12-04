@@ -12,7 +12,9 @@ El sistema es una aplicación web estática que se comunica directamente con Sup
 | Archivos | Supabase Storage | Bucket privado `adjuntos` (archivos de tickets) y bucket privado `auditoria` (archivos semanales) |
 | Procesos programados | `pg_cron`, `pg_net` y Edge Function `archivar-auditoria` | Cierre automático de tickets resueltos y archivo semanal de auditoría |
 | Servidor web | Docker con `nginx:alpine` | Sirve los archivos estáticos, aplica cabeceras de seguridad y la página 404 propia |
-| Hosting | Render (plan Free) | Despliegue automático en cada push a `main` |
+| Hosting | Render (plan Free) | Despliegue automático en cada push a `main`, solo si el CI pasa |
+| Integración continua | GitHub Actions, Vitest y Supabase local | Ejecuta los 38 tests en cada push o pull request a `main` y sube la cobertura a Codecov |
+| Monitoreo | UptimeRobot | Consulta la URL de Render cada 5 minutos y avisa si el sitio no responde |
 | App instalable (PWA) | `manifest.webmanifest`, `sw.js` y `js/pwa.js` | Permite instalar la app; el service worker va primero a la red y solo guarda archivos propios |
 
 ### Organización del código
@@ -147,7 +149,7 @@ Lecciones del modelado:
 
 ### 3.4 Servidor y secretos
 
-- Cabeceras en nginx: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` y `X-Frame-Options: DENY`. Resultado: nota A en securityheaders.com. HSTS queda para Cloudflare.
+- Cabeceras en nginx: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` y `X-Frame-Options: DENY`. Resultado: nota A en securityheaders.com. HSTS no está configurado: estaba previsto para Cloudflare, que NTEK descartó.
 - La llave `anon` está en `js/supabase-client.js` porque es pública por diseño; la protección depende de la RLS.
 - La llave `service_role` nunca se usa en el front-end ni está en el repositorio.
 - La clave de la Edge Function de auditoría se guarda como secreto de Supabase y en Vault, fuera del repositorio.
@@ -156,6 +158,8 @@ Lecciones del modelado:
 ### 3.5 Pruebas de permisos
 
 Las pruebas de aislamiento se hicieron desde la consola del navegador con sesiones de dos clientes de empresas distintas, dos técnicos y el administrador (CA-03, CA-05, CA-09 y pruebas de RLS en `docs/pruebas.md`).
+
+Además, las pruebas principales de permisos (RLS de tickets, comentarios y adjuntos, aislamiento entre clientes y login) quedaron automatizadas en `tests/` y se ejecutan en cada push con GitHub Actions (ver sección 5).
 
 ## 4. Procesos automáticos
 
@@ -168,7 +172,20 @@ Los dos procesos corren en la base con `pg_cron`, sin intervención del usuario.
 
 `borrar_auditoria_antigua()` solo elimina eventos de tickets cerrados sin cambios hace más de 2 meses, para que la tabla no crezca sin límite. El historial reciente se mantiene consultable en la vista de Auditoría, y el subticket conserva su propia copia del historial del original (`contexto_origen`).
 
-## 5. Decisiones relevantes
+## 5. Integración continua y monitoreo
+
+Cada push o pull request a `main` ejecuta el workflow `.github/workflows/ci.yml` en GitHub Actions:
+
+1. Instala Node 24 y las dependencias con `npm ci`.
+2. Levanta un Supabase local con `npx supabase start`, que aplica todas las migraciones. Así los tests corren contra una base de prueba con el mismo esquema y nunca tocan el proyecto real.
+3. Ejecuta los 38 tests con Vitest, un archivo a la vez (`--no-file-parallelism`), porque varios archivos crean usuarios y tickets en la misma base.
+4. Sube el reporte de cobertura a Codecov.
+
+Render tiene activado **Auto-Deploy: After CI Checks Pass**: si un test falla, no se despliega. Se comprobó subiendo un test que falla a propósito (Render no desplegó) y deshaciéndolo con `git revert`.
+
+UptimeRobot consulta la URL de Render cada 5 minutos y avisa si el sitio no responde. Por eso también mantiene el servicio activo.
+
+## 6. Decisiones relevantes
 
 | Decisión | Motivo |
 |---|---|
@@ -191,9 +208,11 @@ Los dos procesos corren en la base con `pg_cron`, sin intervención del usuario.
 | Una política RLS por rol en cada tabla | Más legible y ya probada. Por eso se mantienen los avisos "Multiple Permissive Policies" del Performance Advisor: juntarlas implicaría reescribir todas las reglas de seguridad al cierre del proyecto. |
 | Service worker que va primero a la red y solo guarda archivos propios | La app instalada siempre muestra la última versión publicada; las consultas a Supabase no pasan por el caché, así que no quedan datos de tickets ni de usuarios guardados en el navegador. |
 | Tiempo promedio de resolución calculado con `tickets.resuelto_at`, no con `audit_events` | La limpieza de la tarea semanal borra la auditoría de los tickets cerrados hace más de 2 meses; con `resuelto_at` el indicador no pierde datos. Los tickets cerrados sin pasar por Resuelto quedan fuera del promedio. |
+| Tests contra un Supabase local creado con las migraciones | Indicación de NTEK: las pruebas nunca deben usar la base real. Además, prueban que las migraciones del repositorio reconstruyen el esquema completo. |
+| Cobertura de Codecov baja (cerca de 1 %) | La mayoría de los tests prueba reglas que viven en SQL (RLS, triggers, límites), y Codecov solo mide las líneas de `js/`. Probar las pantallas requeriría simular un navegador, lo que quedó fuera del alcance. |
+| Cloudflare descartado | Decisión de NTEK por costos. El sistema queda en la URL de Render, que ya entrega HTTPS. |
 
-## 6. Pendientes conocidos
+## 7. Pendientes conocidos
 
-- **Cloudflare (etapa 7):** NTEK entregará un subdominio; con él se configuran HTTPS con HSTS y caché, y se cierra CA-12.
 - **Plan Free de Render:** el servicio se suspende sin uso y tarda en responder la primera vez.
 - **Supabase CLI:** se mantiene la versión v2.117.0 hasta la entrega, para no cambiar el entorno con que se probó la restauración.

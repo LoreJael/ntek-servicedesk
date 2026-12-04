@@ -604,7 +604,7 @@ Probado en Render desde la interfaz.
 | 2 | Abrir `https://ntek-servicedesk.onrender.com/no-existe` | Página 404 propia, con estilos (confirma que se publicó la versión nueva) | ✅ |
 | 3 | Abrir `https://ntek-servicedesk.onrender.com/package.json` | 404 (el archivo ya no está en la imagen) | ✅ |
 | 4 | Revisar el candado del navegador en el sitio | HTTPS activo (certificado de Render) | ✅ Certificado válido para `onrender.com`, emitido por Google Trust Services, vence el 20-12-2026 (Render lo renueva automáticamente) |
-| 5 | HTTPS en el subdominio de NTEK con Cloudflare | Pendiente: semana 12, cuando Tomás entregue el subdominio | ⏳ |
+| 5 | HTTPS en el subdominio de NTEK con Cloudflare | No aplica: NTEK descartó el subdominio y Cloudflare por costos (24-11). El HTTPS queda cubierto por el certificado de Render (fila 4) | ➖ |
 
 ## Respaldo y restauración — prueba en Supabase local (04-11)
 
@@ -684,6 +684,22 @@ Los tickets que ya estaban Cerrados cuando se creó `resuelto_at` habían quedad
 | 6 | Resolver un ticket y recargar Indicadores | Técnico (Diego) | La cantidad de tickets considerados sube en 1 | Como se esperaba | ✅ |
 | 7 | Consola durante las pruebas anteriores | Admin / Técnico | Sin errores | Sin errores | ✅ |
 | 8 | Triggers de `tickets` y horas de `updated_at` repetidas, después de la corrección (SQL Editor) | — | Un solo trigger de `updated_at`; ya no aparecen los 4 tickets con la hora del relleno | 3 triggers (`tickets_actualizar_updated_at`, `tickets_auditoria`, `tickets_resuelto_at`); la hora del 13-11 ya no aparece | ✅ |
+
+## DevOps — Integración continua, despliegue condicionado y monitoreo (26-11 a 01-12)
+
+Workflow `.github/workflows/ci.yml` en GitHub Actions. Los tests obtienen la URL y las llaves desde `npx supabase status` (`tests/supabase-prueba.js`), así que siempre apuntan al Supabase local del entorno donde corren y nunca al proyecto real. La llave secreta que usan es la de esa instancia local, generada por la CLI.
+
+| N.º | Prueba | Resultado esperado | Estado |
+|---|---|---|---|
+| 1 | Push a `main` | GitHub Actions inicia el workflow `CI` automáticamente | ✅ |
+| 2 | Paso `npx supabase start` en GitHub Actions | Se levanta Supabase local y se aplican las 36 migraciones sin errores | ✅ |
+| 3 | Paso `npm test` en GitHub Actions | Los 38 tests pasan (6 archivos, ejecutados uno a la vez) | ✅ |
+| 4 | `npm test` en local con Docker Desktop abierto | Mismo resultado que en GitHub Actions | ✅ |
+| 5 | Paso de Codecov | El reporte `coverage/lcov.info` se sube y el badge del README muestra el porcentaje | ✅ Cobertura cerca de 1 %: solo se mide `js/`, y la mayoría de los tests prueba reglas en SQL (explicado en el README) |
+| 6 | Push de un test que falla a propósito (`tests/logica-app.test.js`) | El workflow queda en rojo (failing) | ✅ |
+| 7 | Revisar Render después de ese push | Render no despliega: el sitio sigue con la versión anterior | ✅ |
+| 8 | `git revert` del test que falla y push | El workflow vuelve a verde y Render despliega la versión nueva | ✅ |
+| 9 | Monitor HTTP(s) de UptimeRobot sobre `https://ntek-servicedesk.onrender.com` | Estado Up, consulta cada 5 minutos | ✅ |
 
 ## Registro de defectos corregidos
 
