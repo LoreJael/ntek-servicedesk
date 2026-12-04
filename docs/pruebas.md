@@ -701,6 +701,35 @@ Workflow `.github/workflows/ci.yml` en GitHub Actions. Los tests obtienen la URL
 | 8 | `git revert` del test que falla y push | El workflow vuelve a verde y Render despliega la versión nueva | ✅ |
 | 9 | Monitor HTTP(s) de UptimeRobot sobre `https://ntek-servicedesk.onrender.com` | Estado Up, consulta cada 5 minutos | ✅ |
 
+## Prueba de carga con `autocannon` (04-12)
+
+Prueba opcional de la lista DevOps. Se hizo **en local**, para no afectar Render (plan Free) ni el Supabase real: nginx con la imagen Docker del proyecto y Supabase local (`npx supabase start`). Cada prueba dura 10 segundos (`-d 10`).
+
+Una conexión de `autocannon` envía una solicitud, espera la respuesta y envía la siguiente sin pausa. Por eso 10 conexiones representan una carga mucho mayor que 10 usuarios reales. En `autocannon`, "errors" cuenta conexiones fallidas (sin respuesta del servidor); las respuestas HTTP se ven en la tabla de códigos (`--renderStatusCodes`).
+
+### nginx (Docker): `GET /pantallas/publicas/login.html`
+
+| N.º | Prueba | Resultado esperado | Resultado | Estado |
+|---|---|---|---|---|
+| 1 | 10 conexiones | Sin respuestas de error y latencia baja | ~5.800 req/s; p50 5 ms, p99 26 ms; 20 conexiones fallidas de 58 mil (0,03 %) | ✅ |
+| 2 | 50 conexiones | Igual que la anterior | ~9.600 req/s; p50 6 ms, p99 19 ms; 65 conexiones fallidas de 96 mil (0,07 %) | ✅ |
+| 3 | 10 conexiones con `--renderStatusCodes` | Todas las respuestas `200` | 84.131 respuestas `200`; 34 conexiones fallidas (0,04 %) | ✅ |
+| 4 | Misma prueba con el contenedor detenido | Todo cuenta como conexión fallida | 43 mil "errors", 0 bytes leídos y ningún código HTTP: confirma qué cuenta `autocannon` como error | ✅ |
+
+Las pocas conexiones fallidas no llegaron a nginx: todas las respuestas que entregó fueron `200`. Se atribuyen a la capa de red de Docker Desktop en Windows. Con 50 conexiones nginx no llegó a su límite: más solicitudes por segundo con casi la misma latencia.
+
+### Supabase local: `GET /rest/v1/tickets?select=*` con la sesión de un cliente
+
+Cliente de prueba `cliente.carga@prueba.cl` con 10 tickets, creado solo en Supabase local. La solicitud usa la llave publicable y el JWT del cliente, así que pasa por Auth y por la RLS de `tickets`, igual que en la app.
+
+| N.º | Prueba | Resultado esperado | Resultado | Estado |
+|---|---|---|---|---|
+| 5 | Consulta única antes de la carga | La RLS devuelve solo los 10 tickets del cliente | 10 | ✅ |
+| 6 | 10 conexiones | Todas las respuestas `200` | 12.487 respuestas `200`; ~1.250 req/s; p50 52 ms, p99 191 ms; 0 errores | ✅ |
+| 7 | 50 conexiones | Todas las respuestas `200` | 7.323 respuestas `200`; ~730 req/s; p50 71 ms, p99 309 ms; 0 errores | ✅ |
+
+Supabase local llegó a su límite entre 10 y 50 conexiones: con 50 atendió menos solicitudes por segundo y con más latencia, porque las solicitudes quedan esperando su turno. Aun así no hubo respuestas de error. Los resultados dependen del computador donde corre Docker; no representan el rendimiento del Supabase en la nube.
+
 ## Registro de defectos corregidos
 
 Resumen de los defectos encontrados durante el desarrollo y las pruebas. El detalle y las pruebas de cada uno están en la sección indicada.
