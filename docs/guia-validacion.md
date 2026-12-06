@@ -29,13 +29,22 @@ Para usar dos roles a la vez, abre el segundo en una ventana de incógnito: la s
 - **No registres cuentas nuevas ni pidas recuperación de contraseña muchas veces:** Supabase tiene un límite diario de correos y, si se agota, nadie puede recuperar su contraseña ese día.
 - Si pruebas cerrar tickets, usa los que tú mismo creaste, para no alterar los datos de demostración.
 
-## Funciones que todavía no están (no hace falta reportarlas)
+## Qué puedes probar
 
-- Aceptar el cierre o pedir reapertura de un ticket resuelto (en desarrollo).
-- Historial de cambios dentro del detalle del ticket.
-- Panel de indicadores para el equipo.
-- Paginación en los listados.
-- Defecto conocido: con la ventana en un ancho intermedio (cerca de 960 px), el menú superior se corta y aparece desplazamiento horizontal.
+**Cliente**
+- Crear una solicitud, con o sin adjuntos (máx. 3 imágenes, 1 PDF y 5 Markdown por ticket).
+- Ver tus tickets con filtros y paginación, y entrar al detalle (conversación, adjuntos e historial).
+- En un ticket Resuelto: "Aceptar cierre" o "No estoy conforme" (abre un subticket vinculado). Si no respondes en 7 días, se cierra solo.
+
+**Técnico**
+- Bandeja global con filtros: "Tomar caso" en tickets sin asignar.
+- En el detalle: cambiar estado y prioridad, comentar y dejar notas internas (el cliente no las ve).
+- Panel de indicadores, incluido el tiempo promedio de resolución.
+
+**Administrador**
+- Todo lo del técnico, más reasignar tickets.
+- Usuarios: cambiar rol y activar o desactivar cuentas (solo con la cuenta Loreto, ver la sección anterior).
+- Auditoría: eventos de los últimos 7 días.
 
 ## Cómo reportar lo que encuentres
 
